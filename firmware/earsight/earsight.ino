@@ -162,6 +162,7 @@ void encoderLoop() {
 struct Btn { int pin; bool down; uint32_t t; bool held; };
 Btn encBtn = {ENC_PIN_SW, false, 0, false};
 Btn askBtn = {BTN_PIN, false, 0, false};
+Btn boardBtn = {BOARD_BTN_PIN, false, 0, false};  // on-board button also asks
 
 void buttonLoop(Btn& b, bool isEncoder) {
   if (b.pin < 0) return;
@@ -189,6 +190,7 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(ENC_PIN_CLK), encISR, CHANGE);
   attachInterrupt(digitalPinToInterrupt(ENC_PIN_DT), encISR, CHANGE);
   if (BTN_PIN >= 0) pinMode(BTN_PIN, INPUT_PULLUP);
+  if (BOARD_BTN_PIN >= 0) pinMode(BOARD_BTN_PIN, INPUT_PULLUP);
   if (BTN_LED_PIN >= 0) { pinMode(BTN_LED_PIN, OUTPUT); digitalWrite(BTN_LED_PIN, LOW); }
 
   if (TFT_PIN_CS >= 0 && TFT_PIN_DC >= 0) {
@@ -225,6 +227,7 @@ void loop() {
   encoderLoop();
   buttonLoop(encBtn, true);
   buttonLoop(askBtn, false);
+  buttonLoop(boardBtn, false);
   buzzerLoop();
   if (millis() - lastHello > 5000) { lastHello = millis(); sendEvent("hello"); }  // lets the server find us
 }

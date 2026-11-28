@@ -52,10 +52,9 @@ Tests (no keys needed): `cd server && python -m pytest -q`
 1. Arduino IDE → Boards Manager → install **esp32 by Espressif** (3.x), select **Axiometa Genesis Mini**.
 2. Library Manager → install **Adafruit GFX**, **Adafruit ST7735 and ST7789**, **ArduinoJson** (7.x).
 3. Plug the modules in: P1 encoder, P2 LED button, P3 screen, P4 buzzer.
-4. Edit `firmware/earsight/config.h`:
-   - Wi-Fi name, password and `SERVER_IP` (or leave `WIFI_SSID` empty and use USB serial).
-   - The GPIO numbers for ports 2, 3 and 4 (marked TODO). Port 1 uses the encoder page's example pins (CLK 14, DT 41, SW 1).
-5. Upload `firmware/earsight/earsight.ino`.
+4. Upload `firmware/port_probe/port_probe.ino` once, open Serial Monitor (115200), turn and press things: it prints which GPIO each signal uses and beeps/blinks pins to find the buzzer and button LED.
+5. Edit `firmware/earsight/config.h`: Wi-Fi name, password and `SERVER_IP` (or leave `WIFI_SSID` empty and use USB serial), and correct any pin the probe showed differently. Defaults come from the official board definition (P1 4/3/2, P2 7/6/5, P3 9/16/15, P4 1/17/18, SPI MOSI 12 / SCK 14).
+6. Upload `firmware/earsight/earsight.ino`. The board's own button (GPIO 45) also works as the ask button.
 
 ### Protocol
 
