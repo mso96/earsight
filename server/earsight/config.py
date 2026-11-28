@@ -47,6 +47,7 @@ class Config:
     camera_index: int = int(_env("CAMERA_INDEX", "0"))
     udp_port: int = int(_env("UDP_PORT", "4210"))
     serial_port: str = _env("SERIAL_PORT", "")  # e.g. /dev/cu.usbmodem1101; empty = off
+    mic_device: str = _env("MIC_DEVICE", "")   # empty = system default; a number or name from `python -m sounddevice`
     record_seconds: float = float(_env("RECORD_SECONDS", "6"))
     dark_threshold: float = float(_env("DARK_THRESHOLD", "35"))  # mean pixel value 0-255
     cache_dir: Path = Path(_env("CACHE_DIR", str(Path.home() / ".earsight-cache")))

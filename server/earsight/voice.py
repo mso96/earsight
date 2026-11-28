@@ -87,17 +87,37 @@ class Voice:
 
     # ---- speech to text ----
     def record(self, seconds: float, stop_event: threading.Event) -> bytes:
-        """Record from the laptop/earbud mic until stop_event is set or `seconds` pass. Returns WAV bytes."""
+        """Record from the mic until stop_event is set or `seconds` pass. Returns WAV bytes.
+        Uses a callback stream with a deadline, so a silent or stuck input device can never hang the app."""
+        import queue
+        import time
         import numpy as np
         import sounddevice as sd
-        sr, chunks = 16000, []
-        with sd.InputStream(samplerate=sr, channels=1, dtype="int16") as stream:
-            for _ in range(int(seconds * 10)):
-                if stop_event.is_set():
-                    break
-                data, _ = stream.read(sr // 10)
-                chunks.append(data.copy())
-        audio = np.concatenate(chunks) if chunks else np.zeros((0, 1), dtype="int16")
+        dev = self.cfg.mic_device if self.cfg.mic_device != "" else None
+        if isinstance(dev, str) and dev.isdigit():
+            dev = int(dev)
+        info = sd.query_devices(dev, "input")
+        sr = 16000
+        try:
+            sd.check_input_settings(device=dev, samplerate=sr, channels=1, dtype="int16")
+        except Exception:
+            sr = int(info["default_samplerate"])
+        print(f"  [mic] recording from: {info['name']} ({sr} Hz)", flush=True)
+        q, chunks = queue.Queue(), []
+        def cb(indata, frames, t, status):
+            q.put(indata.copy())
+        with sd.InputStream(device=dev, samplerate=sr, channels=1, dtype="int16", callback=cb):
+            end = time.time() + seconds
+            while time.time() < end and not stop_event.is_set():
+                try:
+                    chunks.append(q.get(timeout=0.2))
+                except queue.Empty:
+                    pass
+        print(f"  [mic] got {sum(len(c) for c in chunks) / sr:.1f} s of audio", flush=True)
+        if not chunks:
+            raise RuntimeError("The microphone gave no sound. Allow Terminal in System Settings > Privacy > Microphone, "
+                               "or set MIC_DEVICE in .env (list them with: python -m sounddevice).")
+        audio = np.concatenate(chunks)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(audio.tobytes())
@@ -111,7 +131,7 @@ class Voice:
             headers={"xi-api-key": self.cfg.elevenlabs_key},
             data={"model_id": self.cfg.stt_model},
             files={"file": ("question.wav", wav, "audio/wav")},
-            timeout=60,
+            timeout=25,
         )
         r.raise_for_status()
         return r.json().get("text", "").strip()
