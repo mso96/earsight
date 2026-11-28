@@ -25,7 +25,7 @@ class Camera:
         else:
             cap = self._open()
             img = None
-            for _ in range(5):  # drop stale frames so the photo is current
+            for _ in range(12):  # drop stale / warm-up frames so the photo is current
                 ok, frame = cap.read()
                 if ok:
                     img = frame

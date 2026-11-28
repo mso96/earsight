@@ -130,6 +130,7 @@ class Earsight:
         e = ev.get("e")
         if e == "hello":
             return
+        print(f"  [event] {e}{' ' + str(ev.get('d')) if 'd' in ev else ''}", flush=True)
         if e == "turn":
             self.on_turn(int(ev.get("d", 1)))
         elif e == "press":
@@ -175,6 +176,7 @@ class Earsight:
     def look(self, mid: str):
         self.voice.stop()
         img, brightness = self.camera.capture()
+        print(f"  [camera] photo taken, brightness {brightness:.0f}", flush=True)
         if brightness < self.cfg.dark_threshold:
             self.screen("DARK" if self.lang == 1 else "KARANLIK", "", ERROR)
             self.say(self.t["dark"])
