@@ -10,10 +10,10 @@ Press the blue button and ask a follow-up ("How many per day?"); the answer come
 | --- | --- |
 | Phone on the chest | The camera (used as a webcam by the laptop) |
 | Axiometa Genesis Mini on the forearm | Knob (P1), LED button (P2), 0.96" screen (P3), buzzer (P4) |
-| Laptop server (`server/`) | Camera, Claude vision, Parallel search, ElevenLabs voice |
+| Laptop server (`server/`) | Camera, vision model, Parallel search, ElevenLabs voice |
 | ElevenLabs | Text-to-speech and speech-to-text |
 | Parallel | Search API: grounds every follow-up answer in real sources |
-| Claude | Reads the photo and writes short spoken answers |
+| Claude or Gemini | Reads the photo and writes short spoken answers (Claude if `ANTHROPIC_API_KEY` is set, else Gemini with a free `GEMINI_API_KEY`) |
 
 ## Controls
 
@@ -34,7 +34,7 @@ If the photo is very dark, Earsight says so ("Is the light on?").
 cd server
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # add ANTHROPIC_API_KEY, ELEVENLABS_API_KEY, PARALLEL_API_KEY
+cp .env.example .env        # add ELEVENLABS_API_KEY, PARALLEL_API_KEY and GEMINI_API_KEY (or ANTHROPIC_API_KEY)
 python -m earsight --simulate                 # no hardware: d/a turn, p press, h hold, q ask
 python -m earsight --simulate --still box.jpg # use a test photo instead of the camera
 python -m earsight                            # with the device (Wi-Fi UDP)

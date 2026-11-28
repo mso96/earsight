@@ -1,4 +1,4 @@
-"""Vision (Claude), grounded answers (Parallel search + Claude)."""
+"""Vision (Claude or Gemini) and grounded answers (Parallel search + the same model)."""
 import json
 import re
 from dataclasses import dataclass, field
@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import requests
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 PARALLEL_URL = "https://api.parallel.ai/v1/search"
 
 LANG_NAME = {"en": "English", "tr": "Turkish"}
@@ -61,26 +62,61 @@ class AI:
     def __init__(self, cfg):
         self.cfg = cfg
 
-    def _claude(self, system: str, content: list, max_tokens: int = 700) -> str:
+    def provider(self) -> str:
+        p = self.cfg.llm_provider
+        if p == "auto":
+            p = "anthropic" if self.cfg.anthropic_key else "gemini"
+        return p
+
+    def _llm(self, system: str, content: list, max_tokens: int = 700) -> str:
+        """content: list of {"type":"text","text":...} and {"type":"image","data":base64jpeg}."""
+        if self.provider() == "gemini":
+            return self._gemini(system, content, max_tokens)
+        return self._anthropic(system, content, max_tokens)
+
+    def _anthropic(self, system: str, content: list, max_tokens: int) -> str:
         if not self.cfg.anthropic_key:
-            raise RuntimeError("ANTHROPIC_API_KEY is not set")
+            raise RuntimeError("ANTHROPIC_API_KEY is not set (or set GEMINI_API_KEY to use Gemini)")
+        parts = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": c["data"]}}
+                 if c["type"] == "image" else {"type": "text", "text": c["text"]} for c in content]
         r = requests.post(
             ANTHROPIC_URL,
             headers={"x-api-key": self.cfg.anthropic_key, "anthropic-version": "2023-06-01",
                      "content-type": "application/json"},
             json={"model": self.cfg.vision_model, "max_tokens": max_tokens, "system": system,
-                  "messages": [{"role": "user", "content": content}]},
+                  "messages": [{"role": "user", "content": parts}]},
             timeout=60,
         )
-        r.raise_for_status()
+        if r.status_code >= 400:
+            raise RuntimeError(f"Anthropic error {r.status_code}: {r.text[:300]}")
         return "".join(b.get("text", "") for b in r.json().get("content", []))
+
+    def _gemini(self, system: str, content: list, max_tokens: int) -> str:
+        if not self.cfg.gemini_key:
+            raise RuntimeError("No model key: set GEMINI_API_KEY (free at aistudio.google.com) or ANTHROPIC_API_KEY")
+        parts = [{"inline_data": {"mime_type": "image/jpeg", "data": c["data"]}} if c["type"] == "image"
+                 else {"text": c["text"]} for c in content]
+        r = requests.post(
+            GEMINI_URL.format(model=self.cfg.gemini_model),
+            headers={"x-goog-api-key": self.cfg.gemini_key, "Content-Type": "application/json"},
+            json={"system_instruction": {"parts": [{"text": system}]},
+                  "contents": [{"role": "user", "parts": parts}],
+                  "generationConfig": {"maxOutputTokens": max_tokens * 4, "responseMimeType": "application/json"}},
+            timeout=60,
+        )
+        if r.status_code >= 400:
+            raise RuntimeError(f"Gemini error {r.status_code}: {r.text[:300]} (check GEMINI_MODEL)")
+        cands = r.json().get("candidates", [])
+        if not cands:
+            raise RuntimeError(f"Gemini returned no answer: {r.text[:300]}")
+        return "".join(p.get("text", "") for p in cands[0].get("content", {}).get("parts", []))
 
     def look(self, image_b64: str, mode: str) -> Reading:
         lang = LANG_NAME.get(self.cfg.language, "English")
-        text = self._claude(
+        text = self._llm(
             VISION_SYSTEM.format(lang=lang),
-            [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image_b64}},
-             {"type": "text", "text": MODE_TASKS.get(mode, MODE_TASKS["read"])}],
+            [{"type": "text", "text": MODE_TASKS.get(mode, MODE_TASKS["read"])},
+             {"type": "image", "data": image_b64}],
         )
         d = _json_from_text(text)
         return Reading(
@@ -118,7 +154,7 @@ class AI:
         ) or "(no web sources found)"
         prompt = (f"Object: {reading.title}\nWhat the camera read: {' '.join(reading.sentences)}\n\n"
                   f"Question: {question}\n\nWeb sources:\n{sources}")
-        d = _json_from_text(self._claude(ANSWER_SYSTEM.format(lang=lang), [{"type": "text", "text": prompt}], 500))
+        d = _json_from_text(self._llm(ANSWER_SYSTEM.format(lang=lang), [{"type": "text", "text": prompt}], 500))
         if results and not d.get("source"):
             d["source"] = results[0].get("title", "")
         return d

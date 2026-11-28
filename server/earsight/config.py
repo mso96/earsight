@@ -20,6 +20,12 @@ class Config:
     anthropic_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     elevenlabs_key: str = os.getenv("ELEVENLABS_API_KEY", "")
     parallel_key: str = os.getenv("PARALLEL_API_KEY", "")
+    gemini_key: str = os.getenv("GEMINI_API_KEY", "")
+
+    # Which model reads photos and writes answers: "anthropic", "gemini", or "auto"
+    # (auto = Anthropic if its key is set, else Gemini)
+    llm_provider: str = os.getenv("LLM_PROVIDER", "auto")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
     # Models
     vision_model: str = os.getenv("VISION_MODEL", "claude-sonnet-5-5")

@@ -23,7 +23,8 @@ def main():
     CONFIG.camera_index = args.camera
     print(f"Earsight server · laptop IP {local_ip()} · UDP port {CONFIG.udp_port} · language {CONFIG.language}")
     print("Put this IP in firmware/earsight/config.h as SERVER_IP.")
-    missing = [k for k, v in {"ANTHROPIC_API_KEY": CONFIG.anthropic_key, "ELEVENLABS_API_KEY": CONFIG.elevenlabs_key,
+    missing = [k for k, v in {"ANTHROPIC_API_KEY or GEMINI_API_KEY": CONFIG.anthropic_key or CONFIG.gemini_key,
+                              "ELEVENLABS_API_KEY": CONFIG.elevenlabs_key,
                               "PARALLEL_API_KEY": CONFIG.parallel_key}.items() if not v]
     if missing:
         print("Missing keys (see .env.example): " + ", ".join(missing))
