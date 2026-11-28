@@ -17,7 +17,16 @@ def main():
     p.add_argument("--still", default="", help="use this image file instead of the camera (for testing)")
     p.add_argument("--lang", choices=["en", "tr"], default=CONFIG.language)
     p.add_argument("--camera", type=int, default=CONFIG.camera_index)
+    p.add_argument("--reset", action="store_true", help="forget scan history and reminders (clean start before a demo)")
     args = p.parse_args()
+
+    if args.reset:
+        for name in ("history.json", "alarms.json"):
+            try:
+                (CONFIG.cache_dir / name).unlink()
+            except FileNotFoundError:
+                pass
+        print("Reset: scan history and reminders cleared.")
 
     CONFIG.language = args.lang
     CONFIG.camera_index = args.camera
