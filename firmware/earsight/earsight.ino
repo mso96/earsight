@@ -159,13 +159,13 @@ void encoderLoop() {
 }
 
 // ---------------- buttons ----------------
-Btn encBtn = {ENC_PIN_SW, false, 0, false};
-Btn askBtn = {BTN_PIN, false, 0, false};
-Btn boardBtn = {BOARD_BTN_PIN, false, 0, false};  // on-board button also asks
+Btn encBtn = {ENC_PIN_SW, false, 0, false, HIGH};
+Btn askBtn = {BTN_PIN, false, 0, false, HIGH};
+Btn boardBtn = {BOARD_BTN_PIN, false, 0, false, HIGH};  // on-board button also asks
 
 void buttonLoop(Btn& b, bool isEncoder) {
   if (b.pin < 0) return;
-  bool pressed = digitalRead(b.pin) == LOW;
+  bool pressed = digitalRead(b.pin) != b.idle;  // works for active-low and active-high modules
   uint32_t now = millis();
   if (pressed && !b.down && now - b.t > DEBOUNCE_MS) { b.down = true; b.t = now; b.held = false; }
   if (pressed && b.down && isEncoder && !b.held && now - b.t > HOLD_MS) {
@@ -191,6 +191,12 @@ void setup() {
   if (BTN_PIN >= 0) pinMode(BTN_PIN, INPUT_PULLUP);
   if (BOARD_BTN_PIN >= 0) pinMode(BOARD_BTN_PIN, INPUT_PULLUP);
   if (BTN_LED_PIN >= 0) { pinMode(BTN_LED_PIN, OUTPUT); digitalWrite(BTN_LED_PIN, LOW); }
+  delay(20);
+  // Learn each button's resting level (don't touch the buttons while the board starts).
+  encBtn.idle = digitalRead(ENC_PIN_SW);
+  if (BTN_PIN >= 0) askBtn.idle = digitalRead(BTN_PIN);
+  if (BOARD_BTN_PIN >= 0) boardBtn.idle = digitalRead(BOARD_BTN_PIN);
+  Serial.printf("{\"log\":\"idle levels knob=%d blue=%d board=%d\"}\n", encBtn.idle, askBtn.idle, boardBtn.idle);
 
   if (TFT_PIN_CS >= 0 && TFT_PIN_DC >= 0) {
     tftSPI.begin(TFT_PIN_SCLK, -1, TFT_PIN_MOSI, TFT_PIN_CS);

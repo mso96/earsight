@@ -4,7 +4,7 @@
 #include <Arduino.h>
 
 struct Note { uint16_t on, off; };
-struct Btn  { int pin; bool down; uint32_t t; bool held; };
+struct Btn  { int pin; bool down; uint32_t t; bool held; int idle; };  // idle = level when not pressed, read at boot
 
 void sendEvent(const char* e, int d = 0);
 void buttonLoop(Btn& b, bool isEncoder);
