@@ -32,7 +32,7 @@ class Camera:
             if img is None:
                 raise RuntimeError("Camera gave no image. Check CAMERA_INDEX and camera permission.")
         h, w = img.shape[:2]
-        scale = min(1.0, 1568 / max(h, w))
+        scale = min(1.0, 1024 / max(h, w))  # smaller upload = faster answer
         if scale < 1.0:
             img = cv2.resize(img, (int(w * scale), int(h * scale)))
         brightness = float(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).mean())
