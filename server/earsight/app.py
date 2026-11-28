@@ -46,6 +46,8 @@ TEXT = {
            "alarm_set": "Done. I'll remind you to take your {label} at {time}{daily}.", "daily": ", every day",
            "alarm_none": "No reminders yet. Read a medicine, press the blue button and say: remind me every day at 9 pm.",
            "alarm_list": "You have {n} reminders: {list}. To remove them, press the blue button and say: cancel my reminders.",
+           "offer": "The label says {when}. Press the knob and I'll remind you at {times} every day.",
+           "and": " and ",
            "alarm_cleared": "All {n} reminders are cancelled.", "alarm_notime": "What time? For example: remind me at 9 pm."},
     "tr": {"ready": "Earsight hazır. Seçmek için topuzu çevir, okumak için topuza bas, soru sormak için mavi butona bas.",
            "listening": "Dinliyorum", "looking": "Bakıyorum", "dark": "Burası çok karanlık. Işık açık mı?",
@@ -58,6 +60,8 @@ TEXT = {
            "alarm_set": "Tamam. {label} için saat {time}{daily} hatırlatacağım.", "daily": ", her gün",
            "alarm_none": "Henüz hatırlatıcı yok. Bir ilaç okut, mavi butona bas ve 'her gün saat 9'da hatırlat' de.",
            "alarm_list": "{n} hatırlatıcın var: {list}. Silmek için mavi butona bas ve 'hatırlatıcıları iptal et' de.",
+           "offer": "Kutuda '{when}' yazıyor. Topuza basarsan her gün saat {times} hatırlatırım.",
+           "and": " ve ",
            "alarm_cleared": "{n} hatırlatıcının hepsi iptal edildi.", "alarm_notime": "Saat kaçta? Örneğin: akşam 9'da hatırlat."},
 }
 
@@ -74,6 +78,7 @@ class Earsight:
         self.alarms = Alarms(Path(cfg.cache_dir) / "alarms.json")
         self.ringing: dict | None = None
         self.ring_t, self.ring_n = 0.0, 0
+        self.offer: dict | None = None   # reminder suggested from the label, accepted with a knob press
         self.transport = transport_factory(self.on_event)
         self.events: "queue.Queue[dict]" = queue.Queue()
         self.mode_idx = 0
@@ -177,6 +182,7 @@ class Earsight:
         elif e == "press":
             self.on_press()
         elif e == "hold":
+            self.offer = None
             self.voice.stop()
             self.state = "menu"
             self.show_mode()
@@ -254,7 +260,19 @@ class Earsight:
         self.screen(a["time"], a["label"][:14])
         self.say(self.t["alarm_set"].format(label=a["label"], time=a["time"], daily=self.t["daily"] if a["repeat"] else ""))
 
+    def accept_offer(self):
+        o, self.offer = self.offer, None
+        for t in o["times"]:
+            self.alarms.add(t, o["label"], repeat=True)
+        print(f"  [alarm] set from label: {o['times']} {o['label']}", flush=True)
+        self.beep("ok")
+        self.screen(o["times"][0], o["label"][:14])
+        self.say(self.t["alarm_set"].format(label=o["label"], time=self.t["and"].join(o["times"]), daily=self.t["daily"]))
+
     def on_press(self):
+        if self.state == "result" and self.offer:
+            self.accept_offer()
+            return
         mid = self.mode[0]
         if mid == "alarms":
             self.list_alarms()
@@ -294,6 +312,15 @@ class Earsight:
         self.state = "result"
         if mid in REMEMBERED_MODES and reading.sentences and reading.title:
             self.memory.add(mid, reading.title, reading.key_big, " ".join(reading.sentences))
+        self.offer = None
+        if mid == "read" and reading.reminder_times:
+            have = {(a["time"], a["label"]) for a in self.alarms.items}
+            times = [f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in reading.reminder_times]
+            times = [t for t in times if (t, reading.title) not in have]
+            if times:
+                self.offer = {"times": times, "label": reading.title}
+                self.lines.append(self.t["offer"].format(when=reading.when_to_take or "a time to take it",
+                                                         times=self.t["and"].join(times)))
         self.screen(reading.key_big or reading.title[:10], reading.key_small or "")
         self.beep("ok")
         self.say(" ".join(self.lines))

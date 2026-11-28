@@ -225,3 +225,15 @@ def test_alarm_due_once_per_day(tmp_path):
     a["last"] = ""                                               # pretend it was set earlier today
     t = _t.mktime(_t.strptime(_t.strftime("%Y-%m-%d") + " 23:59:30", "%Y-%m-%d %H:%M:%S"))
     assert len(al.due(t)) == 1 and al.due(t) == []
+
+
+def test_label_timing_offers_reminder_and_press_accepts(tmp_path):
+    app = make(tmp_path)
+    app.ai.look = lambda img, mode: Reading(title="Amitriptyline 10 mg", key_big="10 mg", sentences=["Amitriptyline 10 milligrams."],
+                                            when_to_take="1-3 tablets at night", reminder_times=["21:00"])
+    app.handle({"e": "press"})
+    assert "Press the knob" in app.voice.said[-1] and "21:00" in app.voice.said[-1]
+    app.handle({"e": "press"})                                  # accept
+    assert [(a["time"], a["label"]) for a in app.alarms.items] == [("21:00", "Amitriptyline 10 mg")]
+    app.handle({"e": "press"})                                  # reading it again: no duplicate offer
+    assert app.offer is None and len(app.alarms.items) == 1

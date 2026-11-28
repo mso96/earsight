@@ -37,7 +37,9 @@ Reply with ONLY a JSON object, no other text:
   "key_small": "label for key_big, max 14 characters, e.g. 'Parol' or 'Total due'",
   "sentences": ["3 to 6 short spoken sentences, most important first, max 15 words each"],
   "framing": "if text is cut off, blurred or the object is not in view, one short instruction such as 'Move the box a little to the left.'; else empty string",
-  "query_terms": "2-5 keywords to look this object up on the web, e.g. 'Parol 500 mg tablet leaflet'"
+  "query_terms": "2-5 keywords to look this object up on the web, e.g. 'Parol 500 mg tablet leaflet'",
+  "when_to_take": "ONLY if the label itself says when to take it, copy that instruction short, e.g. '1-3 tablets at night'; else empty string",
+  "reminder_times": ["24-hour HH:MM times for that instruction: morning 08:00, midday 13:00, evening 18:00, night or bedtime 21:00, twice a day 08:00 and 20:00, three times a day 08:00 14:00 20:00, four times 08:00 12:00 16:00 20:00; [] if the label gives no timing"]
 }}
 Never guess unreadable numbers, doses or dates: say they are unreadable instead.
 Spell out units for speech where it helps (say 'milligrams' in sentences, keep '500 mg' in key_big)."""
@@ -62,6 +64,8 @@ class Reading:
     sentences: list[str] = field(default_factory=list)
     framing: str = ""
     query_terms: str = ""
+    when_to_take: str = ""
+    reminder_times: list[str] = field(default_factory=list)
 
 
 def _json_from_text(text: str) -> dict:
@@ -141,6 +145,8 @@ class AI:
             title=str(d.get("title", "")), key_big=str(d.get("key_big", ""))[:10],
             key_small=str(d.get("key_small", ""))[:16], sentences=[str(s) for s in d.get("sentences", []) if s],
             framing=str(d.get("framing", "")), query_terms=str(d.get("query_terms", "")),
+            when_to_take=str(d.get("when_to_take", "") or ""),
+            reminder_times=[t for t in (d.get("reminder_times") or []) if isinstance(t, str) and re.fullmatch(r"\d{1,2}:\d{2}", t)][:4],
         )
 
     def search(self, question: str, reading: Reading) -> list[dict]:
