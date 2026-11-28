@@ -4,6 +4,7 @@
     python -m earsight --simulate   # no hardware: control it from the keyboard
 """
 import argparse
+import os
 
 from .app import Earsight
 from .config import CONFIG
@@ -39,7 +40,11 @@ def main():
         print("Missing keys (see .env.example): " + ", ".join(missing))
 
     app = Earsight(CONFIG, lambda on_event: Transport(on_event, CONFIG.udp_port, args.serial, args.simulate), args.still)
-    app.run()
+    try:
+        app.run()
+    except KeyboardInterrupt:
+        print("\nEarsight stopped.")
+        os._exit(0)   # exit at once, even if the mic or serial port is still busy
 
 
 if __name__ == "__main__":
