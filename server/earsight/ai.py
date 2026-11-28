@@ -106,6 +106,7 @@ class AI:
                   "contents": [{"role": "user", "parts": parts}],
                   "generationConfig": {"maxOutputTokens": max(4096, max_tokens * 4),
                                        "responseMimeType": "application/json",
+                                       "mediaResolution": "MEDIA_RESOLUTION_HIGH",  # small print on boxes needs full detail
                                        "thinkingConfig": {"thinkingLevel": "low"}}},  # fast answers matter more here
             timeout=30,
         )

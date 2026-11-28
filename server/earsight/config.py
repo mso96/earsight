@@ -33,7 +33,7 @@ class Config:
     # Which model reads photos and writes answers: "anthropic", "gemini", or "auto"
     # (auto = Anthropic if its key is set, else Gemini)
     llm_provider: str = _env("LLM_PROVIDER", "auto")
-    gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    gemini_model: str = _env("GEMINI_MODEL", "gemini-3.6-flash")
 
     # Models
     vision_model: str = _env("VISION_MODEL", "claude-sonnet-5-5")
