@@ -15,8 +15,7 @@ MODES = [
     ("money", "Identify money", "Para tanı", "MONEY", "PARA"),
     ("color", "Tell colour", "Renk söyle", "COLOUR", "RENK"),
     ("speed", "Reading speed", "Okuma hızı", "SPEED", "HIZ"),
-    ("voice", "Change voice", "Ses değiştir", "VOICE", "SES"),
-    ("theme", "Screen colours", "Ekran renkleri", "THEME", "TEMA"),
+    ("theme", "Screen contrast", "Ekran kontrastı", "SCREEN", "EKRAN"),
 ]
 VISION_MODES = {"read", "describe", "money", "color"}
 SPEEDS = [1.0, 1.25, 1.5, 1.75, 2.0]
