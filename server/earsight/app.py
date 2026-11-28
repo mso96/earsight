@@ -187,7 +187,7 @@ class Earsight:
         finally:
             self.thinking(False)
         self.reading = reading
-        self.lines = ([reading.framing] if reading.framing else []) + reading.sentences
+        self.lines = reading.sentences + ([reading.framing] if reading.framing else [])  # answer first, aiming tip last
         self.line_idx = 0
         self.state = "result"
         self.screen(reading.key_big or reading.title[:10], reading.key_small or "")
