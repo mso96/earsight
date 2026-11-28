@@ -45,8 +45,10 @@ Never guess unreadable numbers, doses or dates: say they are unreadable instead.
 Spell out units for speech where it helps (say 'milligrams' in sentences, keep '500 mg' in key_big)."""
 
 ANSWER_SYSTEM = """You are Earsight, a wearable assistant for blind, low-vision and elderly people. Answer in {lang}.
-Answer the user's spoken question about the object they are holding, in at most 3 short spoken sentences.
-Use ONLY the web sources given and what is visible in the object description. Prefer official leaflets, manufacturers and health services.
+Answer the user's spoken question in at most 3 short spoken sentences.
+If an object is given, the question is about that object. If not, it is a general question (news, sport scores, weather, opening hours, facts).
+Use ONLY the web sources given and what is visible in the object description. Prefer official leaflets, manufacturers and health services;
+for news and sport prefer the most recent reputable reports, and say the date when it matters (e.g. 'last night, 27 November').
 Start with the answer. Then name the source in a few words (e.g. 'according to the patient leaflet').
 For medicine, never invent doses; if the sources do not answer, say so and suggest asking a pharmacist.
 You also get the user's scan history with times. Use it for questions like 'Did I take this today?' or 'When did I last read my bill?'.
@@ -149,18 +151,26 @@ class AI:
             reminder_times=[t for t in (d.get("reminder_times") or []) if isinstance(t, str) and re.fullmatch(r"\d{1,2}:\d{2}", t)][:4],
         )
 
-    def search(self, question: str, reading: Reading) -> list[dict]:
-        """Parallel Search API: web results with excerpts for the question about this object."""
+    def search(self, question: str, reading: Reading | None) -> list[dict]:
+        """Parallel Search API: web results with excerpts. With a reading the question is about that object;
+        without one it is a general question (news, scores, weather...)."""
         if not self.cfg.parallel_key:
             return []
-        subject = reading.title or reading.query_terms
-        queries = [q for q in [reading.query_terms, f"{subject} {question}"[:80]] if q.strip()][:3]
+        today = time.strftime("%A %d %B %Y")
+        if reading:
+            subject = reading.title or reading.query_terms
+            queries = [q for q in [reading.query_terms, f"{subject} {question}"[:80]] if q.strip()][:3]
+            objective = (f"Answer this question about {subject}: {question} Prefer official sources such as the "
+                         f"patient information leaflet, the manufacturer or a national health service.")
+        else:
+            queries = [question[:80], f"{question[:60]} {time.strftime('%d %B %Y')}"]
+            objective = (f"Today is {today}. Answer this spoken question: {question} "
+                         f"Prefer the most recent reputable sources (official sites, major news outlets).")
         r = requests.post(
             PARALLEL_URL,
             headers={"x-api-key": self.cfg.parallel_key, "Content-Type": "application/json"},
             json={
-                "objective": f"Answer this question about {subject}: {question} "
-                             f"Prefer official sources such as the patient information leaflet, the manufacturer or a national health service.",
+                "objective": objective,
                 "search_queries": queries or [question[:60]],
                 "mode": self.cfg.parallel_mode,
                 "advanced_settings": {"max_results": 5},

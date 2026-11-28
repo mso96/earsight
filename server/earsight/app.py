@@ -19,6 +19,7 @@ MODES = [
     ("letter", "Read a letter", "Mektup oku", "LETTER", "MEKTUP"),
     ("describe", "Describe surroundings", "Ortamı anlat", "AROUND", "ORTAM"),
     ("money", "Identify money", "Para tanı", "MONEY", "PARA"),
+    ("ask", "Ask anything", "Bir şey sor", "ASK", "SOR"),
     ("color", "Tell colour", "Renk söyle", "COLOUR", "RENK"),
     ("alarms", "Reminders", "Hatırlatıcılar", "REMIND", "ALARM"),
     ("speed", "Reading speed", "Okuma hızı", "SPEED", "HIZ"),
@@ -131,7 +132,7 @@ class Earsight:
     # ---------- events ----------
     def on_event(self, ev: dict):
         # A second press of the ask button ends recording right away (not queued behind the recording).
-        if ev.get("e") == "ask" and self.recording:
+        if ev.get("e") in ("ask", "press") and self.recording:
             self.stop_recording.set()
             return
         self.events.put(ev)
@@ -274,6 +275,9 @@ class Earsight:
             self.accept_offer()
             return
         mid = self.mode[0]
+        if mid == "ask":
+            self.on_ask(general=True)
+            return
         if mid == "alarms":
             self.list_alarms()
             return
@@ -325,7 +329,10 @@ class Earsight:
         self.beep("ok")
         self.say(" ".join(self.lines))
 
-    def on_ask(self):
+    def on_ask(self, general: bool = False):
+        """Blue button: a question about what was just read. In 'Ask anything' mode (or with nothing read yet)
+        it is a general web question instead: news, scores, weather."""
+        general = general or self.mode[0] == "ask" or not self.reading
         self.voice.stop()
         self.transport.send({"c": "led", "on": 1})
         self.screen(self.t["listening"], "", LISTEN)
@@ -349,24 +356,22 @@ class Earsight:
                 self.thinking(False)
                 self.set_alarm(question)
                 return
-            if not self.reading and not self.memory.items:
-                self.thinking(False)
-                self.say(self.t["first"])
-                return
-            if is_memory_question(question) or not self.reading:
+            subject = None if general else self.reading
+            if is_memory_question(question):
                 results = []
                 print("  [memory] answering from scan history", flush=True)
             else:
-                results = self.ai.search(question, self.reading)
-                print(f"  [parallel] {len(results)} results: " + ", ".join(r.get('url', '') for r in results[:3]))
-            ans = self.ai.answer(question, self.reading, results, self.memory.as_text())
+                results = self.ai.search(question, subject)
+                print(f"  [parallel] {len(results)} results{' (general)' if general else ''}: "
+                      + ", ".join(r.get('url', '') for r in results[:3]), flush=True)
+            ans = self.ai.answer(question, subject, results, self.memory.as_text())
         finally:
             self.thinking(False)
         sentences = [str(s) for s in ans.get("answer", []) if s]
         if ans.get("source"):
             sentences.append(self.t["source"].format(v=ans["source"]))
         self.lines, self.line_idx, self.state = sentences, 0, "result"
-        self.screen(ans.get("key_big") or (self.reading.key_big if self.reading else "") or "?",
-                    ans.get("key_small") or (self.reading.key_small if self.reading else ""))
+        self.screen(ans.get("key_big") or (subject.key_big if subject else "") or "?",
+                    ans.get("key_small") or (subject.key_small if subject else ""))
         self.beep("ok")
         self.say(" ".join(sentences))

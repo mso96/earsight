@@ -34,9 +34,9 @@ class Memory:
         )
 
 
-MEMORY_WORDS = ("did i", "have i", "when did", "when was", "last time", "today", "yesterday", "this morning",
-                "how many times", "already", "history", "scanned",
-                "aldım mı", "aldim mi", "ne zaman", "bugün", "bugun", "dün", "dun", "bu sabah", "kaç kez", "kac kez", "zaten")
+MEMORY_WORDS = ("did i", "have i", "when did i", "last time i", "how many times have", "how many times did",
+                "did i take", "already took", "have i taken", "scanned",
+                "aldım mı", "aldim mi", "ne zaman aldım", "ne zaman aldim", "kaç kez aldım", "kac kez aldim", "okuttum mu")
 
 
 def is_memory_question(q: str) -> bool:

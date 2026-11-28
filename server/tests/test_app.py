@@ -113,10 +113,26 @@ def test_hold_returns_to_menu(tmp_path):
     assert app.state == "menu"
 
 
-def test_ask_before_reading_explains(tmp_path):
+def test_ask_with_nothing_read_is_a_general_web_question(tmp_path):
     app = make(tmp_path)
+    app.voice.transcribe = lambda wav: "What was the Arsenal score last night?"
+    seen = {}
+    app.ai.search = lambda q, reading: seen.setdefault("reading", reading) or [{"title": "BBC Sport", "url": "https://bbc.co.uk/sport", "excerpts": ["Arsenal 2-1"]}]
+    app.ai.answer = lambda q, reading, results, history="": {"answer": ["Arsenal won 2-1."], "source": results[0]["title"]}
     app.handle({"e": "ask"})
-    assert "Read something first" in app.voice.said[-1]
+    assert seen["reading"] is None
+    assert "Arsenal won 2-1." in app.voice.said[-1] and "BBC Sport" in app.voice.said[-1]
+
+
+def test_ask_anything_mode_ignores_the_object(tmp_path):
+    app = make(tmp_path)
+    app.handle({"e": "press"})                       # Parol is read
+    app.mode_idx = [m[0] for m in MODES].index("ask")
+    app.state = "menu"
+    seen = {}
+    app.ai.search = lambda q, reading: seen.setdefault("reading", reading) or []
+    app.handle({"e": "press"})                       # knob press in Ask mode starts a question
+    assert seen["reading"] is None
 
 
 def test_ask_uses_sources_and_names_them(tmp_path):
