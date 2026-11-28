@@ -38,8 +38,8 @@
 #define ENC_PIN_DT    P1_IO2
 
 // Port 2: LED tactile button (module pins "B" and "LED+")
-#define BTN_PIN       P2_IO0   // check with port_probe
-#define BTN_LED_PIN   P2_IO1   // check with port_probe; -1 = no LED
+#define BTN_PIN       P2_IO1   // GPIO 6, confirmed with port_probe
+#define BTN_LED_PIN   P2_IO0   // GPIO 7; -1 = no LED
 
 // Fallback ask button: the board's own USER_BUTTON (GPIO 45), handy before the LED button is confirmed.
 #define BOARD_BTN_PIN 45
