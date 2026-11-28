@@ -47,7 +47,10 @@ class FakeAI:
     def search(self, q, reading):
         return [{"title": "Parol patient leaflet", "url": "https://example.org/parol", "excerpts": ["1-2 tablets up to 3 times a day"]}]
 
-    def answer(self, q, reading, results):
+    def answer(self, q, reading, results, history=""):
+        self.last_history, self.last_results = history, results
+        if "today" in q:
+            return {"answer": ["Yes, you scanned Parol at 9:12 this morning."], "source": "your Earsight history"}
         return {"answer": ["Adults take one or two tablets, up to three times a day."], "key_big": "1-2", "key_small": "tablets", "source": "patient leaflet"}
 
 
@@ -140,3 +143,32 @@ def test_second_ask_stops_recording(tmp_path):
     app.on_event({"e": "ask"})
     assert app.stop_recording.is_set()
     assert app.events.empty()
+
+
+def test_reading_is_remembered_and_memory_question_skips_web(tmp_path):
+    app = make(tmp_path)
+    app.handle({"e": "press"})
+    assert app.memory.items[-1]["title"] == "Parol 500 mg"
+    assert (tmp_path / "history.json").exists()
+    app.voice.transcribe = lambda wav: "Did I take this today?"
+    app.handle({"e": "ask"})
+    assert app.ai.last_results == []               # no Parallel search for history questions
+    assert "Parol 500 mg" in app.ai.last_history
+    assert "9:12" in app.voice.said[-1]
+
+
+def test_memory_survives_restart_and_ask_works_without_reading(tmp_path):
+    app = make(tmp_path)
+    app.handle({"e": "press"})
+    app2 = make(tmp_path)                           # new session, same history file
+    assert app2.reading is None and app2.memory.items
+    app2.voice.transcribe = lambda wav: "Did I take my pills today?"
+    app2.handle({"e": "ask"})
+    assert "9:12" in app2.voice.said[-1]
+
+
+def test_letter_mode_is_a_vision_mode(tmp_path):
+    app = make(tmp_path)
+    app.mode_idx = [m[0] for m in MODES].index("letter")
+    app.handle({"e": "press"})
+    assert app.state == "result" and app.memory.items[-1]["mode"] == "letter"

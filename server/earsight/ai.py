@@ -1,6 +1,9 @@
 """Vision (Claude or Gemini) and grounded answers (Parallel search + the same model)."""
+from __future__ import annotations
+
 import json
 import re
+import time
 from dataclasses import dataclass, field
 
 import requests
@@ -17,6 +20,10 @@ MODE_TASKS = {
             "If no readable text is in view, do NOT describe the room: set sentences to [\"No text found.\"] "
             "(in the output language) and put the aiming hint in framing.",
     "describe": "Describe the scene for a blind person: what is directly ahead, people, obstacles, doors, steps. Nearest first.",
+    "letter": "This is a letter, bill or official form. Do NOT read it word for word. Summarise it for an elderly person: "
+              "who it is from, what they want, any amount to pay, the deadline, and what the person should do next. "
+              "If it looks like a scam (urgent pressure, asks for bank details, passwords or gift cards, odd sender), say so first and clearly. "
+              "key_big: the amount or the deadline; key_small: what it is, e.g. 'Pay by 12 Dec'.",
     "money": "Identify any banknotes or coins: currency and value of each, then the total.",
     "color": "Name the main colour of the object being held, plus any pattern, in everyday words.",
 }
@@ -40,6 +47,9 @@ Answer the user's spoken question about the object they are holding, in at most 
 Use ONLY the web sources given and what is visible in the object description. Prefer official leaflets, manufacturers and health services.
 Start with the answer. Then name the source in a few words (e.g. 'according to the patient leaflet').
 For medicine, never invent doses; if the sources do not answer, say so and suggest asking a pharmacist.
+You also get the user's scan history with times. Use it for questions like 'Did I take this today?' or 'When did I last read my bill?'.
+A history entry only proves the item was scanned, so say 'you scanned it at 9:12 this morning', never 'you took it'.
+For history questions, give the times in plain words (this morning, yesterday at 6 pm) and set source to 'your Earsight history'.
 Reply with ONLY a JSON object: {{"answer": ["sentence", "..."], "key_big": "max 8 chars or empty", "key_small": "max 14 chars", "source": "short source name"}}"""
 
 
@@ -153,14 +163,17 @@ class AI:
         r.raise_for_status()
         return r.json().get("results", [])
 
-    def answer(self, question: str, reading: Reading, results: list[dict]) -> dict:
+    def answer(self, question: str, reading: Reading | None, results: list[dict], history: str = "") -> dict:
         lang = LANG_NAME.get(self.cfg.language, "English")
         sources = "\n\n".join(
             f"[{i + 1}] {res.get('title', '')} ({res.get('url', '')})\n" + "\n".join(res.get("excerpts", [])[:3])[:1500]
             for i, res in enumerate(results)
         ) or "(no web sources found)"
-        prompt = (f"Object: {reading.title}\nWhat the camera read: {' '.join(reading.sentences)}\n\n"
-                  f"Question: {question}\n\nWeb sources:\n{sources}")
+        obj = (f"Object: {reading.title}\nWhat the camera read: {' '.join(reading.sentences)}" if reading
+               else "Object: (nothing in hand right now)")
+        now = time.strftime("%A %d %B %Y, %H:%M")
+        prompt = (f"Now: {now}\n{obj}\n\nQuestion: {question}\n\nWeb sources:\n{sources}\n\n"
+                  f"Scan history (oldest first):\n{history or '(none)'}")
         d = _json_from_text(self._llm(ANSWER_SYSTEM.format(lang=lang), [{"type": "text", "text": prompt}], 500))
         if results and not d.get("source"):
             d["source"] = results[0].get("title", "")

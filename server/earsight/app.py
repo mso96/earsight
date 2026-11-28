@@ -1,23 +1,29 @@
 """Earsight's brain: turns knob/button events into camera, AI and voice actions."""
+from __future__ import annotations
+
 import queue
 import threading
 import time
 import traceback
+from pathlib import Path
 
 from .ai import AI, Reading
 from .camera import Camera
+from .memory import Memory, is_memory_question
 from .voice import Voice
 
 # (id, English name, Turkish name, English screen word, Turkish screen word)
 MODES = [
     ("read", "Read", "Oku", "READ", "OKU"),
+    ("letter", "Read a letter", "Mektup oku", "LETTER", "MEKTUP"),
     ("describe", "Describe surroundings", "Ortamı anlat", "AROUND", "ORTAM"),
     ("money", "Identify money", "Para tanı", "MONEY", "PARA"),
     ("color", "Tell colour", "Renk söyle", "COLOUR", "RENK"),
     ("speed", "Reading speed", "Okuma hızı", "SPEED", "HIZ"),
     ("theme", "Screen contrast", "Ekran kontrastı", "SCREEN", "EKRAN"),
 ]
-VISION_MODES = {"read", "describe", "money", "color"}
+VISION_MODES = {"read", "letter", "describe", "money", "color"}
+REMEMBERED_MODES = {"read", "letter", "money"}  # what "Did I take this today?" can look back on
 SPEEDS = [1.0, 1.25, 1.5, 1.75, 2.0]
 THEMES = [("#000000", "#FFD400", "yellow on black", "siyah üstüne sarı"),
           ("#000000", "#FFFFFF", "white on black", "siyah üstüne beyaz"),
@@ -48,6 +54,7 @@ class Earsight:
         self.ai = AI(cfg)
         self.voice = Voice(cfg)
         self.camera = Camera(cfg.camera_index, still)
+        self.memory = Memory(Path(cfg.cache_dir) / "history.json")
         self.transport = transport_factory(self.on_event)
         self.events: "queue.Queue[dict]" = queue.Queue()
         self.mode_idx = 0
@@ -189,13 +196,15 @@ class Earsight:
         self.lines = reading.sentences + ([reading.framing] if reading.framing else [])  # answer first, aiming tip last
         self.line_idx = 0
         self.state = "result"
+        if mid in REMEMBERED_MODES and reading.sentences and reading.title:
+            self.memory.add(mid, reading.title, reading.key_big, " ".join(reading.sentences))
         self.screen(reading.key_big or reading.title[:10], reading.key_small or "")
         self.beep("ok")
         self.say(" ".join(self.lines))
 
     def on_ask(self):
         self.voice.stop()
-        if not self.reading:
+        if not self.reading and not self.memory.items:
             self.say(self.t["first"])
             return
         self.transport.send({"c": "led", "on": 1})
@@ -216,15 +225,20 @@ class Earsight:
                 self.thinking(False)
                 self.say(self.t["nothing"])
                 return
-            results = self.ai.search(question, self.reading)
-            print(f"  [parallel] {len(results)} results: " + ", ".join(r.get('url', '') for r in results[:3]))
-            ans = self.ai.answer(question, self.reading, results)
+            if is_memory_question(question) or not self.reading:
+                results = []
+                print("  [memory] answering from scan history", flush=True)
+            else:
+                results = self.ai.search(question, self.reading)
+                print(f"  [parallel] {len(results)} results: " + ", ".join(r.get('url', '') for r in results[:3]))
+            ans = self.ai.answer(question, self.reading, results, self.memory.as_text())
         finally:
             self.thinking(False)
         sentences = [str(s) for s in ans.get("answer", []) if s]
         if ans.get("source"):
             sentences.append(self.t["source"].format(v=ans["source"]))
         self.lines, self.line_idx, self.state = sentences, 0, "result"
-        self.screen(ans.get("key_big") or self.reading.key_big or "?", ans.get("key_small") or self.reading.key_small)
+        self.screen(ans.get("key_big") or (self.reading.key_big if self.reading else "") or "?",
+                    ans.get("key_small") or (self.reading.key_small if self.reading else ""))
         self.beep("ok")
         self.say(" ".join(sentences))
