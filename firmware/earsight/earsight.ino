@@ -17,6 +17,7 @@
 #include <Adafruit_ST7735.h>
 #include <ArduinoJson.h>
 #include "config.h"
+#include "types.h"
 
 // ---------------- screen ----------------
 SPIClass tftSPI(FSPI);
@@ -56,7 +57,6 @@ void drawScreen(const char* big, const char* small, uint16_t bg, uint16_t fg) {
 
 // ---------------- buzzer ----------------
 // Cues differ by rhythm, not pitch: the MLT-8530 is loud only near 2.7 kHz.
-struct Note { uint16_t on, off; };
 const Note P_TICK[]   = {{12, 0}};
 const Note P_DOUBLE[] = {{40, 60}, {40, 0}};
 const Note P_LONG[]   = {{350, 0}};
@@ -92,7 +92,7 @@ WiFiUDP udp;
 bool wifiOn = false;
 IPAddress serverIp;
 
-void sendEvent(const char* e, int d = 0) {
+void sendEvent(const char* e, int d) {
   JsonDocument doc;
   doc["e"] = e;
   if (d) doc["d"] = d;
@@ -159,7 +159,6 @@ void encoderLoop() {
 }
 
 // ---------------- buttons ----------------
-struct Btn { int pin; bool down; uint32_t t; bool held; };
 Btn encBtn = {ENC_PIN_SW, false, 0, false};
 Btn askBtn = {BTN_PIN, false, 0, false};
 Btn boardBtn = {BOARD_BTN_PIN, false, 0, false};  // on-board button also asks
