@@ -61,7 +61,13 @@ class Transport:
 
     def _udp_loop(self) -> None:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(("0.0.0.0", self.udp_port))
+        try:
+            self.sock.bind(("0.0.0.0", self.udp_port))
+        except OSError:
+            print(f"  [warn] UDP port {self.udp_port} is busy: another Earsight server is probably still running "
+                  f"(close it with x or Ctrl+C). Wi-Fi is off for now; USB serial still works.")
+            self.sock = None
+            return
         while True:
             data, addr = self.sock.recvfrom(2048)
             self._handle_line(data.decode(errors="ignore"), addr)
