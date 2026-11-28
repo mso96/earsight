@@ -3,7 +3,7 @@
 
 // ---------- Wi-Fi + laptop server ----------
 // Leave WIFI_SSID empty ("") to use USB serial only.
-#define WIFI_SSID     "TODO-your-hotspot"
+#define WIFI_SSID     ""   // empty = USB serial only; set your hotspot name for Wi-Fi
 #define WIFI_PASSWORD "TODO-password"
 #define SERVER_IP     "192.168.1.50"   // laptop IP, printed when the server starts
 #define SERVER_PORT   4210             // UDP, same on both sides
