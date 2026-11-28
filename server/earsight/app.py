@@ -16,10 +16,10 @@ from .voice import Voice
 # (id, English name, Turkish name, English screen word, Turkish screen word)
 MODES = [
     ("read", "Read", "Oku", "READ", "OKU"),
+    ("ask", "Ask anything", "Bir şey sor", "ASK", "SOR"),
     ("letter", "Read a letter", "Mektup oku", "LETTER", "MEKTUP"),
     ("describe", "Describe surroundings", "Ortamı anlat", "AROUND", "ORTAM"),
     ("money", "Identify money", "Para tanı", "MONEY", "PARA"),
-    ("ask", "Ask anything", "Bir şey sor", "ASK", "SOR"),
     ("color", "Tell colour", "Renk söyle", "COLOUR", "RENK"),
     ("alarms", "Reminders", "Hatırlatıcılar", "REMIND", "ALARM"),
     ("speed", "Reading speed", "Okuma hızı", "SPEED", "HIZ"),
