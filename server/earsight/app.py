@@ -176,7 +176,7 @@ class Earsight:
     def look(self, mid: str):
         self.voice.stop()
         img, brightness = self.camera.capture()
-        print(f"  [camera] photo taken, brightness {brightness:.0f}", flush=True)
+        print(f"  [camera] photo taken, brightness {brightness:.0f} -> open /tmp/earsight_last.jpg", flush=True)
         if brightness < self.cfg.dark_threshold:
             self.screen("DARK" if self.lang == 1 else "KARANLIK", "", ERROR)
             self.say(self.t["dark"])

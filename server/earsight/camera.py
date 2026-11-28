@@ -37,4 +37,8 @@ class Camera:
             img = cv2.resize(img, (int(w * scale), int(h * scale)))
         brightness = float(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).mean())
         ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        try:  # keep the last photo so you can see exactly what the AI saw: open /tmp/earsight_last.jpg
+            Path("/tmp/earsight_last.jpg").write_bytes(jpg.tobytes())
+        except OSError:
+            pass
         return base64.b64encode(jpg.tobytes()).decode(), brightness
