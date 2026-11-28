@@ -19,7 +19,10 @@ MODE_TASKS = {
             "Lead with what it is, then the facts a person acts on: name, dose or strength, amounts, dates, warnings. "
             "If no readable text is in view, do NOT describe the room: set sentences to [\"No text found.\"] "
             "(in the output language) and put the aiming hint in framing.",
-    "describe": "Describe the scene for a blind person: what is directly ahead, people, obstacles, doors, steps. Nearest first.",
+    "describe": "Describe the scene for a blind person, nearest first: obstacles, steps, doors, people. "
+                "Give each one's direction as a clock position (12 o'clock is straight ahead, 3 o'clock is right) "
+                "and a rough distance in steps, e.g. 'A door at 2 o'clock, about five steps away.' "
+                "Say first if something is in the way right in front. You cannot see far: never give route directions.",
     "letter": "This is a letter, bill or official form. Do NOT read it word for word. Summarise it for an elderly person: "
               "who it is from, what they want, any amount to pay, the deadline, and what the person should do next. "
               "If it looks like a scam (urgent pressure, asks for bank details, passwords or gift cards, odd sender), say so first and clearly. "
