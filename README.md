@@ -24,7 +24,7 @@ Built at a London hackathon (November 2026) on the Axiometa Genesis Mini, with E
 | **Reminders** | Lists your reminders. |
 | Reading speed, Screen contrast | Settings. |
 
-**Blue button** at any time: ask about what you just read ("Can I take this with alcohol?"), set a reminder ("Remind me every day at 9 pm", "in one minute"), cancel them, or ask your history ("Did I take my pills today?").
+**Blue button** at any time: ask about what you just read ("Should I take this before or after food?"), set a reminder ("Remind me every day at 9 pm", "in one minute"), cancel them, or ask your history ("Did I take my pills today?").
 
 **When a reminder rings**: the buzzer sounds, the LED lights, the screen turns red and Earsight says what to take. Press the knob = taken (saved to history), hold = snooze 10 minutes. It repeats every minute, up to five times.
 
