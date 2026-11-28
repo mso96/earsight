@@ -253,3 +253,26 @@ def test_label_timing_offers_reminder_and_press_accepts(tmp_path):
     assert [(a["time"], a["label"]) for a in app.alarms.items] == [("21:00", "Amitriptyline 10 mg")]
     app.handle({"e": "press"})                                  # reading it again: no duplicate offer
     assert app.offer is None and len(app.alarms.items) == 1
+
+
+def test_blue_button_voice_command_switches_mode_and_runs_it(tmp_path):
+    from earsight.app import voice_command
+    assert voice_command("What colour is this?") == "color"
+    assert voice_command("How much money is this") == "money"
+    assert voice_command("Read this") == "read"
+    assert voice_command("Read the letter") == "letter"
+    assert voice_command("What's in front of me?") == "describe"
+    assert voice_command("Should I take this before or after food?") is None
+    app = make(tmp_path)
+    seen = {}
+    app.ai.look = lambda img, mode: seen.setdefault("mode", mode) and Reading(title="Blue shirt", sentences=["Navy blue."])
+    app.voice.transcribe = lambda wav: "What colour is this?"
+    app.handle({"e": "ask"})
+    assert seen["mode"] == "color" and app.mode[0] == "color"
+
+
+def test_voice_speed_command(tmp_path):
+    app = make(tmp_path)
+    app.voice.transcribe = lambda wav: "Faster"
+    app.handle({"e": "ask"})
+    assert app.voice.rate == 1.25

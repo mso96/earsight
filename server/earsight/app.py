@@ -4,6 +4,7 @@ from __future__ import annotations
 import queue
 import threading
 import time
+import re
 import traceback
 from pathlib import Path
 
@@ -65,6 +66,29 @@ TEXT = {
            "and": " ve ",
            "alarm_cleared": "{n} hatırlatıcının hepsi iptal edildi.", "alarm_notime": "Saat kaçta? Örneğin: akşam 9'da hatırlat."},
 }
+
+
+# Spoken commands for the blue button: say what you want instead of turning the knob.
+VOICE_COMMANDS = [
+    ("color", r"\b(colou?r|what colou?r)\b"),
+    ("money", r"\b(money|bank ?note|note is this|coins?|cash|para)\b"),
+    ("letter", r"\b(letter|bill|mail|envelope|mektup|fatura)\b"),
+    ("describe", r"(describe|around me|in front of me|what'?s ahead|where am i|ortam|etraf)"),
+    ("read", r"^(please )?(read( this| it| the label| that)?|what does (it|this) say|what is this|what'?s this|oku)\b"),
+    ("alarms", r"\b(my reminders|list (my )?reminders|what reminders)\b"),
+    ("faster", r"\b(faster|speed up|daha hızlı)\b"),
+    ("slower", r"\b(slower|slow down|daha yavaş)\b"),
+]
+
+
+def voice_command(text: str) -> str | None:
+    t = text.lower().strip(" .!?")
+    if len(t.split()) > 8:          # long sentences are questions, not commands
+        return None
+    for name, pat in VOICE_COMMANDS:
+        if re.search(pat, t):
+            return name
+    return None
 
 
 class Earsight:
@@ -261,6 +285,23 @@ class Earsight:
         self.screen(a["time"], a["label"][:14])
         self.say(self.t["alarm_set"].format(label=a["label"], time=a["time"], daily=self.t["daily"] if a["repeat"] else ""))
 
+    def run_voice_command(self, cmd: str):
+        """'What colour is this?' -> switch to Colour and take the photo, as if the knob had been turned and pressed."""
+        print(f"  [voice command] {cmd}", flush=True)
+        if cmd in ("faster", "slower"):
+            i = SPEEDS.index(self.voice.rate) if self.voice.rate in SPEEDS else 0
+            i = min(i + 1, len(SPEEDS) - 1) if cmd == "faster" else max(i - 1, 0)
+            self.voice.rate = SPEEDS[i]
+            self.screen(f"{self.voice.rate:g}x", "")
+            self.say(self.t["speed"].format(v=f"{self.voice.rate:g}"))
+            return
+        self.mode_idx = [m[0] for m in MODES].index(cmd)
+        self.state = "menu"
+        if cmd == "alarms":
+            self.list_alarms()
+        else:
+            self.look(cmd)
+
     def accept_offer(self):
         o, self.offer = self.offer, None
         for t in o["times"]:
@@ -351,6 +392,12 @@ class Earsight:
             if not question:
                 self.thinking(False)
                 self.say(self.t["nothing"])
+                return
+            cmd = voice_command(question)
+            if cmd and not is_alarm_request(question) and not is_memory_question(question) \
+                    and not (cmd == "read" and self.mode[0] == "ask"):
+                self.thinking(False)
+                self.run_voice_command(cmd)
                 return
             if is_alarm_request(question):
                 self.thinking(False)
