@@ -1,0 +1,124 @@
+"""Vision (Claude), grounded answers (Parallel search + Claude)."""
+import json
+import re
+from dataclasses import dataclass, field
+
+import requests
+
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+PARALLEL_URL = "https://api.parallel.ai/v1/search"
+
+LANG_NAME = {"en": "English", "tr": "Turkish"}
+
+MODE_TASKS = {
+    "read": "Read the printed text on the main object (label, box, letter, menu, sign). "
+            "Lead with what it is, then the facts a person acts on: name, dose or strength, amounts, dates, warnings.",
+    "describe": "Describe the scene for a blind person: what is directly ahead, people, obstacles, doors, steps. Nearest first.",
+    "money": "Identify any banknotes or coins: currency and value of each, then the total.",
+    "color": "Name the main colour of the object being held, plus any pattern, in everyday words.",
+}
+
+VISION_SYSTEM = """You are the eyes of Earsight, a wearable for blind, low-vision and elderly people.
+The photo comes from a phone camera on the user's chest. Answer in {lang}.
+Reply with ONLY a JSON object, no other text:
+{{
+  "title": "what the object is, 1-4 words, e.g. 'Parol 500 mg'",
+  "key_big": "the single most important fact, max 8 characters, e.g. '500 mg' or '£24.50' (empty if none)",
+  "key_small": "label for key_big, max 14 characters, e.g. 'Parol' or 'Total due'",
+  "sentences": ["3 to 6 short spoken sentences, most important first, max 15 words each"],
+  "framing": "if text is cut off, blurred or the object is not in view, one short instruction such as 'Move the box a little to the left.'; else empty string",
+  "query_terms": "2-5 keywords to look this object up on the web, e.g. 'Parol 500 mg tablet leaflet'"
+}}
+Never guess unreadable numbers, doses or dates: say they are unreadable instead.
+Spell out units for speech where it helps (say 'milligrams' in sentences, keep '500 mg' in key_big)."""
+
+ANSWER_SYSTEM = """You are Earsight, a wearable assistant for blind, low-vision and elderly people. Answer in {lang}.
+Answer the user's spoken question about the object they are holding, in at most 3 short spoken sentences.
+Use ONLY the web sources given and what is visible in the object description. Prefer official leaflets, manufacturers and health services.
+Start with the answer. Then name the source in a few words (e.g. 'according to the patient leaflet').
+For medicine, never invent doses; if the sources do not answer, say so and suggest asking a pharmacist.
+Reply with ONLY a JSON object: {{"answer": ["sentence", "..."], "key_big": "max 8 chars or empty", "key_small": "max 14 chars", "source": "short source name"}}"""
+
+
+@dataclass
+class Reading:
+    title: str = ""
+    key_big: str = ""
+    key_small: str = ""
+    sentences: list[str] = field(default_factory=list)
+    framing: str = ""
+    query_terms: str = ""
+
+
+def _json_from_text(text: str) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise ValueError(f"No JSON in model reply: {text[:200]}")
+    return json.loads(m.group(0))
+
+
+class AI:
+    def __init__(self, cfg):
+        self.cfg = cfg
+
+    def _claude(self, system: str, content: list, max_tokens: int = 700) -> str:
+        if not self.cfg.anthropic_key:
+            raise RuntimeError("ANTHROPIC_API_KEY is not set")
+        r = requests.post(
+            ANTHROPIC_URL,
+            headers={"x-api-key": self.cfg.anthropic_key, "anthropic-version": "2023-06-01",
+                     "content-type": "application/json"},
+            json={"model": self.cfg.vision_model, "max_tokens": max_tokens, "system": system,
+                  "messages": [{"role": "user", "content": content}]},
+            timeout=60,
+        )
+        r.raise_for_status()
+        return "".join(b.get("text", "") for b in r.json().get("content", []))
+
+    def look(self, image_b64: str, mode: str) -> Reading:
+        lang = LANG_NAME.get(self.cfg.language, "English")
+        text = self._claude(
+            VISION_SYSTEM.format(lang=lang),
+            [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image_b64}},
+             {"type": "text", "text": MODE_TASKS.get(mode, MODE_TASKS["read"])}],
+        )
+        d = _json_from_text(text)
+        return Reading(
+            title=str(d.get("title", "")), key_big=str(d.get("key_big", ""))[:10],
+            key_small=str(d.get("key_small", ""))[:16], sentences=[str(s) for s in d.get("sentences", []) if s],
+            framing=str(d.get("framing", "")), query_terms=str(d.get("query_terms", "")),
+        )
+
+    def search(self, question: str, reading: Reading) -> list[dict]:
+        """Parallel Search API: web results with excerpts for the question about this object."""
+        if not self.cfg.parallel_key:
+            return []
+        subject = reading.title or reading.query_terms
+        queries = [q for q in [reading.query_terms, f"{subject} {question}"[:80]] if q.strip()][:3]
+        r = requests.post(
+            PARALLEL_URL,
+            headers={"x-api-key": self.cfg.parallel_key, "Content-Type": "application/json"},
+            json={
+                "objective": f"Answer this question about {subject}: {question} "
+                             f"Prefer official sources such as the patient information leaflet, the manufacturer or a national health service.",
+                "search_queries": queries or [question[:60]],
+                "mode": self.cfg.parallel_mode,
+                "advanced_settings": {"max_results": 5},
+            },
+            timeout=30,
+        )
+        r.raise_for_status()
+        return r.json().get("results", [])
+
+    def answer(self, question: str, reading: Reading, results: list[dict]) -> dict:
+        lang = LANG_NAME.get(self.cfg.language, "English")
+        sources = "\n\n".join(
+            f"[{i + 1}] {res.get('title', '')} ({res.get('url', '')})\n" + "\n".join(res.get("excerpts", [])[:3])[:1500]
+            for i, res in enumerate(results)
+        ) or "(no web sources found)"
+        prompt = (f"Object: {reading.title}\nWhat the camera read: {' '.join(reading.sentences)}\n\n"
+                  f"Question: {question}\n\nWeb sources:\n{sources}")
+        d = _json_from_text(self._claude(ANSWER_SYSTEM.format(lang=lang), [{"type": "text", "text": prompt}], 500))
+        if results and not d.get("source"):
+            d["source"] = results[0].get("title", "")
+        return d
