@@ -64,6 +64,14 @@ const Note P_OK[]     = {{60, 0}};
 const Note P_THINK[]  = {{8, 0}};
 const Note* curPat = nullptr; int curLen = 0, curIdx = 0; bool noteOn = false; uint32_t noteT = 0;
 
+const int BUZZ_PINS[] = {BUZZER_PIN, BUZZER_PIN_B, BUZZER_PIN_C};
+void buzzSetup() {
+  for (int p : BUZZ_PINS) if (p >= 0) { ledcAttach(p, BUZZER_FREQ, 8); ledcWrite(p, 0); }
+}
+void buzz(bool on) {
+  for (int p : BUZZ_PINS) if (p >= 0) { if (on) ledcWriteTone(p, BUZZER_FREQ); else ledcWrite(p, 0); }
+}
+
 void beep(const char* name) {
   if (BUZZER_PIN < 0) return;
   if      (!strcmp(name, "tick"))   { curPat = P_TICK;   curLen = 1; }
@@ -79,10 +87,10 @@ void buzzerLoop() {
   uint32_t now = millis();
   if (!noteOn && now >= noteT) {
     if (curIdx >= curLen) { curPat = nullptr; return; }
-    tone(BUZZER_PIN, BUZZER_FREQ);
+    buzz(true);
     noteOn = true; noteT = now + curPat[curIdx].on;
   } else if (noteOn && now >= noteT) {
-    noTone(BUZZER_PIN);
+    buzz(false);
     noteOn = false; noteT = now + curPat[curIdx].off; curIdx++;
   }
 }
@@ -182,6 +190,7 @@ void buttonLoop(Btn& b, bool isEncoder) {
 void setup() {
   Serial.begin(115200);
   delay(200);
+  buzzSetup();
 
   pinMode(ENC_PIN_CLK, INPUT_PULLUP);
   pinMode(ENC_PIN_DT, INPUT_PULLUP);

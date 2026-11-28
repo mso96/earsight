@@ -54,7 +54,11 @@
 #define TFT_INVERT    true     // flip if colours look inverted
 
 // Port 4: passive buzzer (MLT-8530, loudest near 2.7 kHz), module pin "S"
-#define BUZZER_PIN    P4_IO0   // check with port_probe
+#define BUZZER_PIN    P4_IO0   // main buzzer pin
+// The buzzer module's signal line could sit on any of the three P4 IO pins; we drive all three
+// (nothing else is on P4), so it sounds whichever one it is.
+#define BUZZER_PIN_B  P4_IO1
+#define BUZZER_PIN_C  P4_IO2
 #define BUZZER_FREQ   2700
 
 // ---------- Feel ----------

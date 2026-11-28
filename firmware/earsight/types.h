@@ -8,3 +8,5 @@ struct Btn  { int pin; bool down; uint32_t t; bool held; int idle; };  // idle =
 
 void sendEvent(const char* e, int d = 0);
 void buttonLoop(Btn& b, bool isEncoder);
+void buzz(bool on);
+void buzzSetup();
