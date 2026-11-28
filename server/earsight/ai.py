@@ -48,7 +48,8 @@ Use ONLY the web sources given and what is visible in the object description. Pr
 Start with the answer. Then name the source in a few words (e.g. 'according to the patient leaflet').
 For medicine, never invent doses; if the sources do not answer, say so and suggest asking a pharmacist.
 You also get the user's scan history with times. Use it for questions like 'Did I take this today?' or 'When did I last read my bill?'.
-A history entry only proves the item was scanned, so say 'you scanned it at 9:12 this morning', never 'you took it'.
+A 'read' entry only proves the item was scanned, so say 'you scanned it at 9:12 this morning', never 'you took it'.
+A 'taken' entry means the user pressed the knob to confirm taking it when a reminder rang: then you may say 'you confirmed taking it at 9:02'.
 For history questions, give the times in plain words (this morning, yesterday at 6 pm) and set source to 'your Earsight history'.
 Reply with ONLY a JSON object: {{"answer": ["sentence", "..."], "key_big": "max 8 chars or empty", "key_small": "max 14 chars", "source": "short source name"}}"""
 
@@ -162,6 +163,18 @@ class AI:
         )
         r.raise_for_status()
         return r.json().get("results", [])
+
+    def parse_alarm(self, request: str, reading: Reading | None) -> dict:
+        """'Remind me to take this every day at 9 pm' -> {"time": "21:00", "label": "Amitriptyline 10 mg", "repeat": true}."""
+        now = time.strftime("%A %d %B %Y, %H:%M")
+        holding = reading.title if reading else "nothing"
+        prompt = (f"Now: {now}. The user is holding: {holding}.\nRequest: {request}\n"
+                  "Return ONLY JSON: {\"time\": \"HH:MM 24-hour local time\", \"label\": \"what to take or do, 1-5 words; "
+                  "use the held item if they say 'this'\", \"repeat\": true if daily/every day/each morning else false}. "
+                  "For 'in N minutes' add N minutes to now. If no time is given, use {\"time\": \"\"}.")
+        d = _json_from_text(self._llm("You turn spoken reminder requests into JSON.", [{"type": "text", "text": prompt}], 200))
+        return {"time": str(d.get("time", "")).strip(), "label": str(d.get("label", "") or holding),
+                "repeat": bool(d.get("repeat", False))}
 
     def answer(self, question: str, reading: Reading | None, results: list[dict], history: str = "") -> dict:
         lang = LANG_NAME.get(self.cfg.language, "English")

@@ -54,6 +54,13 @@ class FakeAI:
         return {"answer": ["Adults take one or two tablets, up to three times a day."], "key_big": "1-2", "key_small": "tablets", "source": "patient leaflet"}
 
 
+def _parse_alarm(self, request, reading):
+    return {"time": "21:00", "label": reading.title if reading else "pills", "repeat": True}
+
+
+FakeAI.parse_alarm = _parse_alarm
+
+
 class FakeCamera:
     def __init__(self, brightness=120.0):
         self.brightness = brightness
@@ -172,3 +179,49 @@ def test_letter_mode_is_a_vision_mode(tmp_path):
     app.mode_idx = [m[0] for m in MODES].index("letter")
     app.handle({"e": "press"})
     assert app.state == "result" and app.memory.items[-1]["mode"] == "letter"
+
+
+def test_set_reminder_by_voice_ring_and_confirm(tmp_path):
+    app = make(tmp_path)
+    app.handle({"e": "press"})                                  # read Parol
+    app.voice.transcribe = lambda wav: "Remind me to take this every day at 9 pm"
+    app.handle({"e": "ask"})
+    assert app.alarms.items[0]["time"] == "21:00" and app.alarms.items[0]["label"] == "Parol 500 mg"
+    assert "21:00" in app.voice.said[-1]
+    app.handle({"e": "alarm", "alarm": app.alarms.items[0]})    # the clock fires it
+    assert app.ringing and {"c": "beep", "p": "long"} in app.transport.sent
+    assert "Time for your Parol" in app.voice.said[-1]
+    app.handle({"e": "press"})                                  # knob press = taken
+    assert app.ringing is None and app.memory.items[-1]["mode"] == "taken"
+    assert "Well done" in app.voice.said[-1]
+
+
+def test_hold_snoozes_ringing_reminder(tmp_path):
+    app = make(tmp_path)
+    a = app.alarms.add("23:59", "pills")
+    app.handle({"e": "alarm", "alarm": a})
+    app.handle({"e": "hold"})
+    assert app.ringing is None and len(app.alarms.items) == 2 and app.alarms.items[-1]["repeat"] is False
+
+
+def test_reminders_mode_lists_and_voice_cancels(tmp_path):
+    app = make(tmp_path)
+    app.mode_idx = [m[0] for m in MODES].index("alarms")
+    app.handle({"e": "press"})
+    assert "No reminders" in app.voice.said[-1]
+    app.alarms.add("08:00", "pills")
+    app.handle({"e": "press"})
+    assert "pills at 08:00" in app.voice.said[-1]
+    app.voice.transcribe = lambda wav: "Cancel my reminders"
+    app.handle({"e": "ask"})
+    assert app.alarms.items == []
+
+
+def test_alarm_due_once_per_day(tmp_path):
+    from earsight.alarms import Alarms
+    import time as _t
+    al = Alarms(tmp_path / "a.json")
+    a = al.add("23:59", "pills")
+    a["last"] = ""                                               # pretend it was set earlier today
+    t = _t.mktime(_t.strptime(_t.strftime("%Y-%m-%d") + " 23:59:30", "%Y-%m-%d %H:%M:%S"))
+    assert len(al.due(t)) == 1 and al.due(t) == []

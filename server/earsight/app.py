@@ -8,6 +8,7 @@ import traceback
 from pathlib import Path
 
 from .ai import AI, Reading
+from .alarms import Alarms, is_alarm_request, is_cancel_request
 from .camera import Camera
 from .memory import Memory, is_memory_question
 from .voice import Voice
@@ -19,6 +20,7 @@ MODES = [
     ("describe", "Describe surroundings", "Ortamı anlat", "AROUND", "ORTAM"),
     ("money", "Identify money", "Para tanı", "MONEY", "PARA"),
     ("color", "Tell colour", "Renk söyle", "COLOUR", "RENK"),
+    ("alarms", "Reminders", "Hatırlatıcılar", "REMIND", "ALARM"),
     ("speed", "Reading speed", "Okuma hızı", "SPEED", "HIZ"),
     ("theme", "Screen contrast", "Ekran kontrastı", "SCREEN", "EKRAN"),
 ]
@@ -37,12 +39,26 @@ TEXT = {
            "listening": "Listening", "looking": "Looking", "dark": "It is very dark here. Is the light on?",
            "first": "Read something first, then ask about it.", "nothing": "I didn't catch that. Please try again.",
            "error": "Sorry, something went wrong. Please try again.", "speed": "Speed {v}", "voice": "Voice {v}",
-           "theme": "{v}", "source": "Source: {v}.", "end": "End.", "mode": "Mode"},
+           "theme": "{v}", "source": "Source: {v}.", "end": "End.", "mode": "Mode",
+           "ring": "It's {time}. Time for your {label}. Press the knob when you have taken it.",
+           "taken": "Well done. I've noted that you took your {label}.",
+           "snooze": "OK, I'll remind you again in 10 minutes.",
+           "alarm_set": "Done. I'll remind you to take your {label} at {time}{daily}.", "daily": ", every day",
+           "alarm_none": "No reminders yet. Read a medicine, press the blue button and say: remind me every day at 9 pm.",
+           "alarm_list": "You have {n} reminders: {list}. To remove them, press the blue button and say: cancel my reminders.",
+           "alarm_cleared": "All {n} reminders are cancelled.", "alarm_notime": "What time? For example: remind me at 9 pm."},
     "tr": {"ready": "Earsight hazır. Seçmek için topuzu çevir, okumak için topuza bas, soru sormak için mavi butona bas.",
            "listening": "Dinliyorum", "looking": "Bakıyorum", "dark": "Burası çok karanlık. Işık açık mı?",
            "first": "Önce bir şey okut, sonra onun hakkında sor.", "nothing": "Anlayamadım. Lütfen tekrar dene.",
            "error": "Bir sorun oldu. Lütfen tekrar dene.", "speed": "Hız {v}", "voice": "Ses {v}",
-           "theme": "{v}", "source": "Kaynak: {v}.", "end": "Son.", "mode": "Mod"},
+           "theme": "{v}", "source": "Kaynak: {v}.", "end": "Son.", "mode": "Mod",
+           "ring": "Saat {time}. {label} zamanı. Aldığında topuza bas.",
+           "taken": "Aferin. {label} aldığını not ettim.",
+           "snooze": "Tamam, 10 dakika sonra tekrar hatırlatırım.",
+           "alarm_set": "Tamam. {label} için saat {time}{daily} hatırlatacağım.", "daily": ", her gün",
+           "alarm_none": "Henüz hatırlatıcı yok. Bir ilaç okut, mavi butona bas ve 'her gün saat 9'da hatırlat' de.",
+           "alarm_list": "{n} hatırlatıcın var: {list}. Silmek için mavi butona bas ve 'hatırlatıcıları iptal et' de.",
+           "alarm_cleared": "{n} hatırlatıcının hepsi iptal edildi.", "alarm_notime": "Saat kaçta? Örneğin: akşam 9'da hatırlat."},
 }
 
 
@@ -55,6 +71,9 @@ class Earsight:
         self.voice = Voice(cfg)
         self.camera = Camera(cfg.camera_index, still)
         self.memory = Memory(Path(cfg.cache_dir) / "history.json")
+        self.alarms = Alarms(Path(cfg.cache_dir) / "alarms.json")
+        self.ringing: dict | None = None
+        self.ring_t, self.ring_n = 0.0, 0
         self.transport = transport_factory(self.on_event)
         self.events: "queue.Queue[dict]" = queue.Queue()
         self.mode_idx = 0
@@ -114,9 +133,19 @@ class Earsight:
 
     def run(self):
         threading.Thread(target=self._worker, daemon=True).start()
+        threading.Thread(target=self._alarm_clock, daemon=True).start()
         self.transport.start()  # blocks in simulator mode
         while True:
             time.sleep(1)
+
+    def _alarm_clock(self):
+        """Checks reminders twice a minute; repeats a ringing reminder every minute (5 times) until confirmed."""
+        while True:
+            for a in self.alarms.due():
+                self.events.put({"e": "alarm", "alarm": a})
+            if self.ringing and time.time() - self.ring_t > 60 and self.ring_n < 5:
+                self.events.put({"e": "alarm", "alarm": self.ringing})
+            time.sleep(20)
 
     def _worker(self):
         self.show_mode(speak=False)
@@ -135,6 +164,12 @@ class Earsight:
     def handle(self, ev: dict):
         e = ev.get("e")
         if e == "hello":
+            return
+        if e == "alarm":
+            self.ring(ev["alarm"])
+            return
+        if self.ringing and e in ("press", "hold"):
+            self.answer_ring(confirmed=(e == "press"))
             return
         print(f"  [event] {e}{' ' + str(ev.get('d')) if 'd' in ev else ''}", flush=True)
         if e == "turn":
@@ -161,8 +196,69 @@ class Earsight:
         self.mode_idx = (self.mode_idx + d) % len(MODES)
         self.show_mode()
 
+    # ---------- reminders ----------
+    def ring(self, a: dict):
+        if not self.ringing or self.ringing.get("id") != a.get("id"):
+            self.ring_n = 0
+        self.ringing, self.ring_t = a, time.time()
+        self.ring_n += 1
+        print(f"  [alarm] {a['time']} {a['label']} (ring {self.ring_n})", flush=True)
+        self.voice.stop()
+        self.transport.send({"c": "led", "on": 1})
+        self.screen(a["time"], a["label"][:14], ERROR)
+        self.beep("long")
+        self.say(self.t["ring"].format(time=a["time"], label=a["label"]))
+
+    def answer_ring(self, confirmed: bool):
+        a, self.ringing = self.ringing, None
+        self.transport.send({"c": "led", "on": 0})
+        self.voice.stop()
+        if confirmed:
+            self.memory.add("taken", a["label"], "", f"Confirmed taking {a['label']} when the {a['time']} reminder rang.")
+            self.beep("ok")
+            self.screen("OK", a["label"][:14])
+            self.say(self.t["taken"].format(label=a["label"]))
+        else:
+            self.alarms.add(time.strftime("%H:%M", time.localtime(time.time() + 600)), a["label"], repeat=False)
+            self.beep("double")
+            self.screen("+10 min", a["label"][:14])
+            self.say(self.t["snooze"])
+        self.state = "menu"
+
+    def list_alarms(self):
+        if not self.alarms.items:
+            self.screen("0", self.mode[2 + self.lang])
+            self.say(self.t["alarm_none"])
+            return
+        nxt = sorted(self.alarms.items, key=lambda a: a["time"])[0]
+        self.screen(nxt["time"], nxt["label"][:14])
+        self.say(self.t["alarm_list"].format(n=len(self.alarms.items), list=self.alarms.describe()))
+
+    def set_alarm(self, request: str):
+        if is_cancel_request(request):
+            n = self.alarms.clear()
+            self.screen("0", self.mode[2 + self.lang])
+            self.say(self.t["alarm_cleared"].format(n=n))
+            return
+        self.thinking(True)
+        try:
+            d = self.ai.parse_alarm(request, self.reading)
+        finally:
+            self.thinking(False)
+        if not d["time"]:
+            self.say(self.t["alarm_notime"])
+            return
+        a = self.alarms.add(d["time"], d["label"], d["repeat"])
+        print(f"  [alarm] set {a['time']} {a['label']} repeat={a['repeat']}", flush=True)
+        self.beep("ok")
+        self.screen(a["time"], a["label"][:14])
+        self.say(self.t["alarm_set"].format(label=a["label"], time=a["time"], daily=self.t["daily"] if a["repeat"] else ""))
+
     def on_press(self):
         mid = self.mode[0]
+        if mid == "alarms":
+            self.list_alarms()
+            return
         if mid in VISION_MODES:
             self.look(mid)
         elif mid == "speed":
@@ -204,9 +300,6 @@ class Earsight:
 
     def on_ask(self):
         self.voice.stop()
-        if not self.reading and not self.memory.items:
-            self.say(self.t["first"])
-            return
         self.transport.send({"c": "led", "on": 1})
         self.screen(self.t["listening"], "", LISTEN)
         self.beep("ok")
@@ -224,6 +317,14 @@ class Earsight:
             if not question:
                 self.thinking(False)
                 self.say(self.t["nothing"])
+                return
+            if is_alarm_request(question):
+                self.thinking(False)
+                self.set_alarm(question)
+                return
+            if not self.reading and not self.memory.items:
+                self.thinking(False)
+                self.say(self.t["first"])
                 return
             if is_memory_question(question) or not self.reading:
                 results = []
