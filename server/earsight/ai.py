@@ -13,7 +13,9 @@ LANG_NAME = {"en": "English", "tr": "Turkish"}
 
 MODE_TASKS = {
     "read": "Read the printed text on the main object (label, box, letter, menu, sign). "
-            "Lead with what it is, then the facts a person acts on: name, dose or strength, amounts, dates, warnings.",
+            "Lead with what it is, then the facts a person acts on: name, dose or strength, amounts, dates, warnings. "
+            "If no readable text is in view, do NOT describe the room: set sentences to [\"No text found.\"] "
+            "(in the output language) and put the aiming hint in framing.",
     "describe": "Describe the scene for a blind person: what is directly ahead, people, obstacles, doors, steps. Nearest first.",
     "money": "Identify any banknotes or coins: currency and value of each, then the total.",
     "color": "Name the main colour of the object being held, plus any pattern, in everyday words.",
