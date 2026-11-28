@@ -96,14 +96,18 @@ class AI:
             raise RuntimeError("No model key: set GEMINI_API_KEY (free at aistudio.google.com) or ANTHROPIC_API_KEY")
         parts = [{"inline_data": {"mime_type": "image/jpeg", "data": c["data"]}} if c["type"] == "image"
                  else {"text": c["text"]} for c in content]
+        print(f"  [gemini] asking {self.cfg.gemini_model}...", flush=True)
         r = requests.post(
             GEMINI_URL.format(model=self.cfg.gemini_model),
             headers={"x-goog-api-key": self.cfg.gemini_key, "Content-Type": "application/json"},
             json={"system_instruction": {"parts": [{"text": system}]},
                   "contents": [{"role": "user", "parts": parts}],
-                  "generationConfig": {"maxOutputTokens": max_tokens * 4, "responseMimeType": "application/json"}},
-            timeout=60,
+                  "generationConfig": {"maxOutputTokens": max(4096, max_tokens * 4),
+                                       "responseMimeType": "application/json",
+                                       "thinkingConfig": {"thinkingLevel": "low"}}},  # fast answers matter more here
+            timeout=30,
         )
+        print(f"  [gemini] {self.cfg.gemini_model} answered in {r.elapsed.total_seconds():.1f}s (HTTP {r.status_code})", flush=True)
         if r.status_code >= 400:
             raise RuntimeError(f"Gemini error {r.status_code}: {r.text[:300]} (check GEMINI_MODEL)")
         cands = r.json().get("candidates", [])
