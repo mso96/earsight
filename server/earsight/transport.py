@@ -73,8 +73,20 @@ class Transport:
             self._handle_line(data.decode(errors="ignore"), addr)
 
     def _serial_loop(self) -> None:
+        import glob
+        import os
         import serial  # pyserial
-        self.ser = serial.Serial(self.serial_port, 115200, timeout=1)
+        port = self.serial_port
+        if port == "auto" or not os.path.exists(port):
+            found = sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*"))
+            if not found:
+                print(f"  [serial] no device found ({port}). Is the board plugged in?", flush=True)
+                return
+            if port != "auto":
+                print(f"  [serial] {port} not found, using {found[0]}", flush=True)
+            port = found[0]
+        print(f"  [serial] connected to {port}", flush=True)
+        self.ser = serial.Serial(port, 115200, timeout=1)
         while True:
             line = self.ser.readline().decode(errors="ignore")
             if line:
